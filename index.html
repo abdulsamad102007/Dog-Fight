@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dog Fight — IVY Game Jam #6</title>
+<style>
+  :root{
+    --bg:#07101a; --panel:rgba(255,255,255,0.04);
+    --accent:#ffd166; --p1:#4fb6ff; --p2:#ff6b6b;
+    --glass: rgba(255,255,255,0.03);
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  html,body { height:100%; margin:0; background: radial-gradient(circle at 10% 10%, rgba(255,255,255,0.02), transparent 4%), var(--bg); color:#e8f0ff; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;box-sizing:border-box;}
+  .topbar{width:100%;max-width:1200px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .title{font-weight:700;font-size:16px;letter-spacing:0.6px}
+  .panel{background:var(--panel);padding:8px 10px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+  #c{border-radius:10px;box-shadow:0 8px 36px rgba(0,0,0,0.7);max-width:100%;height:auto;background:transparent;display:block}
+  .hud{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .controls{font-size:13px;opacity:0.95}
+  .small{font-size:12px;opacity:0.85}
+  .centerUI{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:10px}
+  button.btn{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05));border:1px solid rgba(255,255,255,0.04);color:inherit;padding:8px 12px;border-radius:9px;font-weight:600;cursor:pointer}
+  button.btn:active{transform:translateY(1px)}
+  .startScreen{position:fixed;inset:10px;display:flex;align-items:center;justify-content:center;z-index:50}
+  .startCard{width:100%;max-width:600px;padding:18px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));box-shadow:0 10px 40px rgba(0,0,0,0.6);text-align:center}
+  .titleLarge{font-size:20px;font-weight:800;margin-bottom:6px}
+  .subtitle{font-size:13px;margin-bottom:12px;opacity:0.95}
+  .modes{display:flex;gap:12px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #mobileControls{position:fixed;left:0;right:0;bottom:6px;display:flex;justify-content:space-between;padding:12px;pointer-events:none;z-index:40;max-width:1400px;margin:0 auto}
+  .touchPane{pointer-events:auto;display:flex;gap:8px;align-items:center}
+  .touchBtn{background:var(--glass);border-radius:10px;padding:10px;min-width:46px;text-align:center;user-select:none;touch-action:none}
+  .touchBtn.big{min-width:68px;padding:14px 18px;border-radius:14px;font-weight:700}
+  .touchJoystick{width:96px;height:96px;border-radius:50%;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);display:flex;align-items:center;justify-content:center;touch-action:none}
+  .smallMute{font-size:12px;opacity:0.9}
+  @media (max-width:720px){
+    .startCard{margin:8px}
+    #c{height:60vh}
+    .titleLarge{font-size:18px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar" style="width:100%;max-width:1200px">
+    <div class="title panel">IVY Game Jam #6 — <span style="color:var(--accent)">Dog Fight</span></div>
+    <div class="hud">
+      <div id="status" class="panel controls">Ready</div>
+      <div class="panel small">P1: W/A/D + Space • P2: ↑/←/→ + Enter</div>
+      <div class="panel small smallMute"><label><input id="mute" type="checkbox"> Mute</label></div>
+    </div>
+  </div>
+
+  <canvas id="c" width="1100" height="620"></canvas>
+
+  <div class="centerUI" style="width:100%;max-width:1100px">
+    <div id="scorePanel" class="panel" style="display:flex;justify-content:space-between;width:100%;box-sizing:border-box">
+      <div>Player 1 (Blue) — HP: <span id="p1hp">0</span> • Score: <span id="p1score">0</span></div>
+      <div id="centerMsg">Press Start</div>
+      <div>Player 2 (Red) — HP: <span id="p2hp">0</span> • Score: <span id="p2score">0</span></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button id="btnRestart" class="btn panel">Restart (R)</button>
+      <button id="btnStart" class="btn panel">Start</button>
+      <div class="panel small">Mobile: on-screen controls shown when touch detected</div>
+    </div>
+  </div>
+</div>
+
+<!-- mobile touch controls (hidden unless touch) -->
+<div id="mobileControls">
+  <div id="leftControls" class="touchPane" style="display:none">
+    <div id="joy1" class="touchJoystick panel small"></div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div id="thrust1" class="touchBtn big panel">Thrust</div>
+      <div id="fire1" class="touchBtn panel">Fire</div>
+    </div>
+  </div>
+  <div id="rightControls" class="touchPane" style="display:none">
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+      <div id="thrust2" class="touchBtn big panel">Thrust</div>
+      <div id="fire2" class="touchBtn panel">Fire</div>
+    </div>
+    <div id="joy2" class="touchJoystick panel small"></div>
+  </div>
+</div>
+
+<!-- start screen -->
+<div id="startScreen" class="startScreen">
+  <div class="startCard panel">
+    <div class="titleLarge">Dog Fight</div>
+    <div class="subtitle">IVY Game Jam #6 — 47 hours • Make quick local matches — last pilot standing wins</div>
+    <div class="modes">
+      <button id="mode1" class="btn">1 Player (vs AI)</button>
+      <button id="mode2" class="btn">2 Player (Local)</button>
+    </div>
+    <div style="margin-top:8px" class="small">Touch controls auto-appear on phones. Use keyboard on laptop. Press <span style="font-family:var(--mono)">R</span> to restart.</div>
+    <div style="margin-top:12px" class="row">
+      <button id="startNow" class="btn">Start Match</button>
+      <button id="howto" class="btn">How to Play</button>
+      <button id="closeStart" class="btn">Close</button>
+    </div>
+    <div id="howtoCard" style="display:none;margin-top:12px;text-align:left" class="small">
+      <ul>
+        <li>P1 controls: <b>W</b> thrust, <b>A/D</b> rotate, <b>Space</b> fire</li>
+        <li>P2 controls: <b>ArrowUp</b> thrust, <b>ArrowLeft/Right</b> rotate, <b>Enter</b> fire</li>
+        <li>Mobile: use joysticks and buttons shown on screen</li>
+        <li>Slightly better-than-average AI aims ahead, dodges bullets, and strafes</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ----------------- Configuration ----------------- */
+const CONFIG = {
+  width:1100, height:620,
+  shipSize:18,
+  maxBullets:6,
+  bulletSpeed:7.4,
+  bulletLife:1600,
+  shipMaxSpeed:4.2,
+  thrust:0.14,
+  rotationSpeed:0.06,
+  friction:0.995,
+  respawnDelay:1200,
+  startingHP:5,
+  aiDifficulty: 0.68,
+};
+
+/* --------------- Canvas & ctx -------------------- */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = CONFIG.width; canvas.height = CONFIG.height;
+
+/* ----------------- Utilities --------------------- */
+const now = () => performance.now();
+const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
+const rand = (a,b)=> a + Math.random()*(b-a);
+const wrap = (v, max) => (v + max) % max;
+
+/* ---------------- Input -------------------------- */
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; if (["Space","Enter"].includes(e.code)) e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+/* --------------- Audio (WebAudio) ---------------- */
+let audioCtx = null;
+const soundOn = () => !document.getElementById('mute').checked;
+function ensureAudio(){
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+function playPew(freq=1000, time=0){
+  if (!soundOn()) return;
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(freq, audioCtx.currentTime + time);
+  g.gain.setValueAtTime(0.0001, audioCtx.currentTime + time);
+  g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + time + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + time + 0.18);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(audioCtx.currentTime + time); o.stop(audioCtx.currentTime + time + 0.22);
+}
+function playThrust(loop=false){
+  if (!soundOn()) return;
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type='sawtooth'; o.frequency.value = 120;
+  g.gain.value = 0.0001;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.linearRampToValueAtTime(0.07, audioCtx.currentTime + 0.05);
+  return {osc:o, gain:g};
+}
+function stopThrust(handle){
+  if (!handle) return;
+  handle.gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.15);
+  setTimeout(()=>{ try{ handle.osc.stop(); }catch(e){} }, 200);
+}
+function playBoom(){
+  if (!soundOn()) return;
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(220, audioCtx.currentTime);
+  g.gain.setValueAtTime(0.001, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+  o.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.45);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.52);
+}
+
+/* ----------------- Entities ---------------------- */
+class Bullet {
+  constructor(x,y,vx,vy,owner){
+    this.x=x; this.y=y; this.vx=vx; this.vy=vy; this.owner=owner;
+    this.spawn=now(); this.dead=false; this.r=3.2;
+  }
+  update(dt){
+    this.x += this.vx*dt;
+    this.y += this.vy*dt;
+    this.x = wrap(this.x, canvas.width);
+    this.y = wrap(this.y, canvas.height);
+    if (now() - this.spawn > CONFIG.bulletLife) this.dead=true;
+  }
+  draw(ctx){
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+    ctx.fillStyle = this.owner.color;
+    ctx.fill();
+  }
+}
+
+class Ship {
+  constructor(x,y,color,controls, isAI=false){
+    this.x=x; this.y=y; this.vx=0; this.vy=0; this.angle=rand(0,Math.PI*2);
+    this.color=color; this.controls=controls; this.bullets=[]; this.lastShot=0; this.hp=CONFIG.startingHP;
+    this.alive=true; this.respawnAt=0; this.score=0; this.isAI=isAI; this.thrustAudio=null;
+  }
+  update(dt){
+    if (!this.alive){
+      if (now() >= this.respawnAt) this.respawn();
+      return;
+    }
+    let left=false, right=false, thrust=false, fire=false;
+    if (this.isAI) {
+      const ai = aiDecide(this, dt);
+      left = ai.left; right = ai.right; thrust = ai.thrust; fire = ai.fire;
+    } else {
+      left = keys[this.controls.left];
+      right = keys[this.controls.right];
+      thrust = keys[this.controls.thrust];
+      fire = keys[this.controls.fire];
+    }
+    if (left) this.angle -= CONFIG.rotationSpeed * dt;
+    if (right) this.angle += CONFIG.rotationSpeed * dt;
+    if (thrust) {
+      this.vx += Math.cos(this.angle) * CONFIG.thrust * dt;
+      this.vy += Math.sin(this.angle) * CONFIG.thrust * dt;
+      if (!this.thrustAudio && soundOn()) this.thrustAudio = playThrust(true);
+    } else {
+      if (this.thrustAudio) { stopThrust(this.thrustAudio); this.thrustAudio=null; }
+    }
+    const sp = Math.hypot(this.vx,this.vy);
+    if (sp > CONFIG.shipMaxSpeed){
+      const f = CONFIG.shipMaxSpeed / sp; this.vx *= f; this.vy *= f;
+    }
+    this.vx *= Math.pow(CONFIG.friction, dt);
+    this.vy *= Math.pow(CONFIG.friction, dt);
+    this.x += this.vx*dt; this.y += this.vy*dt;
+    this.x = wrap(this.x, canvas.width);
+    this.y = wrap(this.y, canvas.height);
+    if (fire && this.bullets.length < CONFIG.maxBullets) {
+      const nowt = now();
+      if (nowt - this.lastShot > 160) { this.shoot(); this.lastShot = nowt; }
+    }
+    this.bullets = this.bullets.filter(b=>!b.dead);
+    this.bullets.forEach(b=>b.update(dt));
+  }
+  shoot(){
+    const tipX = this.x + Math.cos(this.angle)*(CONFIG.shipSize+4);
+    const tipY = this.y + Math.sin(this.angle)*(CONFIG.shipSize+4);
+    const vx = this.vx + Math.cos(this.angle)*CONFIG.bulletSpeed;
+    const vy = this.vy + Math.sin(this.angle)*CONFIG.bulletSpeed;
+    const b = new Bullet(tipX, tipY, vx, vy, this);
+    this.bullets.push(b);
+    playPew(900 + Math.random()*300);
+  }
+  takeDamage(n, hitter){
+    if (!this.alive) return;
+    this.hp -= n;
+    if (this.hp <=0) this.die(hitter);
+    else if (hitter) {
+      const dx = this.x - hitter.x, dy = this.y - hitter.y;
+      const d = Math.hypot(dx,dy)||1;
+      this.vx += (dx/d)*1.6; this.vy += (dy/d)*1.6;
+    }
+  }
+  die(killer){
+    this.alive=false;
+    if (killer && killer!==this) killer.score++;
+    playBoom();
+    if (this.thrustAudio) { stopThrust(this.thrustAudio); this.thrustAudio=null; }
+    this.respawnAt = now() + CONFIG.respawnDelay;
+  }
+  respawn(){
+    this.hp = CONFIG.startingHP;
+    this.x = rand(canvas.width*0.15, canvas.width*0.85);
+    this.y = rand(canvas.height*0.15, canvas.height*0.85);
+    this.vx = this.vy = 0; this.angle = rand(0,Math.PI*2); this.alive = true; this.bullets = [];
+  }
+  draw(ctx){
+    if (!this.alive){
+      ctx.save(); ctx.translate(this.x,this.y); ctx.rotate(this.angle); ctx.globalAlpha=0.25;
+      drawShip(ctx, CONFIG.shipSize, this.color, true); ctx.restore();
+      const rem = Math.max(0, Math.round((this.respawnAt - now())/100)/10);
+      ctx.fillStyle='rgba(255,255,255,0.8)'; ctx.font='12px sans-serif';
+      ctx.fillText('Respawn: '+rem+'s', this.x-28, this.y - CONFIG.shipSize - 8);
+      return;
+    }
+    ctx.save(); ctx.translate(this.x,this.y); ctx.rotate(this.angle);
+    drawShip(ctx, CONFIG.shipSize, this.color, false); ctx.restore();
+    const w=46,h=7;
+    ctx.fillStyle='rgba(255,255,255,0.06)'; ctx.fillRect(this.x-w/2, this.y+CONFIG.shipSize+10, w, h);
+    const hpRatio = clamp(this.hp/CONFIG.startingHP, 0,1);
+    ctx.fillStyle = this.color; ctx.fillRect(this.x-w/2+1, this.y+CONFIG.shipSize+11, (w-2)*hpRatio, h-2);
+    this.bullets.forEach(b=>b.draw(ctx));
+  }
+}
+
+function drawShip(ctx, size, color, ghost){
+  ctx.lineWidth=2; ctx.strokeStyle=color;
+  ctx.fillStyle = ghost ? 'rgba(255,255,255,0.03)' : color;
+  ctx.beginPath();
+  ctx.moveTo(size,0);
+  ctx.lineTo(-size*0.6, size*0.8);
+  ctx.lineTo(-size*0.6, -size*0.8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(size*0.22,0,Math.max(2,size*0.18),0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.22)'; ctx.fill();
+}
+
+/* --------------- Game Setup --------------------- */
+const p1Controls = { left:'KeyA', right:'KeyD', thrust:'KeyW', fire:'Space' };
+const p2Controls = { left:'ArrowLeft', right:'ArrowRight', thrust:'ArrowUp', fire:'Enter' };
+
+const player1 = new Ship(CONFIG.width*0.25, CONFIG.height*0.5, getComputedStyle(document.documentElement).getPropertyValue('--p1') || '#4fb6ff', p1Controls, false);
+const player2 = new Ship(CONFIG.width*0.75, CONFIG.height*0.5, getComputedStyle(document.documentElement).getPropertyValue('--p2') || '#ff6b6b', p2Controls, false);
+
+let ships = [player1, player2];
+let singlePlayer = true;
+let running = false;
+let winner = null;
+let lastTime = now();
+
+/* -------------- AI Behaviour -------------------- */
+function aiDecide(me, dt){
+  const target = (me === player1) ? player2 : player1;
+  if (!target) return {left:false,right:false,thrust:false,fire:false};
+  const dx = shortestDelta(target.x, me.x, canvas.width);
+  const dy = shortestDelta(target.y, me.y, canvas.height);
+  const dist = Math.hypot(dx,dy)||1;
+  const travelTime = dist / CONFIG.bulletSpeed;
+  const leadX = target.x + target.vx * travelTime * 0.8;
+  const leadY = target.y + target.vy * travelTime * 0.8;
+  const aimDX = shortestDelta(leadX, me.x, canvas.width);
+  const aimDY = shortestDelta(leadY, me.y, canvas.height);
+  const aimAngle = Math.atan2(aimDY, aimDX);
+  let angDiff = normalizeAngle(aimAngle - me.angle);
+  const turnThreshold = 0.12;
+  const left = angDiff < -turnThreshold;
+  const right = angDiff > turnThreshold;
+  const desiredDist = 220 - (CONFIG.aiDifficulty * 90);
+  const thrust = (dist > desiredDist * (0.8 + Math.random()*0.4)) || Math.random() < 0.01;
+  const fire = Math.abs(angDiff) < 0.25 && dist < 650 && Math.random() < (0.5 + 0.5*CONFIG.aiDifficulty);
+  const dodge = shouldDodge(me);
+  const strafe = Math.random() < 0.012 * (1 + CONFIG.aiDifficulty);
+  return {
+    left: dodge ? !right : left || strafe && Math.random()<0.45,
+    right: dodge ? !left  : right || strafe && Math.random()>=0.45,
+    thrust: dodge ? false : thrust,
+    fire: fire && !dodge
+  };
+}
+
+function shortestDelta(a,b,max){
+  let d = a - b;
+  if (d > max/2) d -= max;
+  if (d < -max/2) d += max;
+  return d;
+}
+function normalizeAngle(a){
+  while (a <= -Math.PI) a += Math.PI*2;
+  while (a > Math.PI) a -= Math.PI*2;
+  return a;
+}
+function shouldDodge(me){
+  const other = (me === player1) ? player2 : player1;
+  if (!other) return false;
+  for (const b of other.bullets){
+    if (b.dead) continue;
+    const rx = shortestDelta(me.x, b.x, canvas.width);
+    const ry = shortestDelta(me.y, b.y, canvas.height);
+    const relVelX = b.vx, relVelY = b.vy;
+    const proj = (rx*relVelX + ry*relVelY);
+    const closeDist = Math.hypot(rx,ry);
+    if (proj > 0 && closeDist < 220 && Math.abs((rx*relVelX + ry*relVelY) / (Math.hypot(relVelX,relVelY)||1)) < 140) {
+      if (Math.random() < 0.85 * CONFIG.aiDifficulty + 0.15) return true;
+    }
+  }
+  return false;
+}
+
+/* --------------- Collisions --------------------- */
+function checkCollisions(){
+  for (const s of ships){
+    if (!s.alive) continue;
+    for (const other of ships){
+      if (other === s) continue;
+      for (const b of other.bullets){
+        if (b.dead) continue;
+        const dx = shortestDelta(b.x, s.x, canvas.width);
+        const dy = shortestDelta(b.y, s.y, canvas.height);
+        const dist = Math.hypot(dx,dy);
+        if (dist < CONFIG.shipSize*0.85){
+          b.dead = true;
+          s.takeDamage(1, other);
+        }
+      }
+      const dx = shortestDelta(other.x, s.x, canvas.width);
+      const dy = shortestDelta(other.y, s.y, canvas.height);
+      const d = Math.hypot(dx,dy);
+      if (d < CONFIG.shipSize){
+        const impact = 0.4;
+        s.vx -= dx/d * impact; s.vy -= dy/d * impact;
+        other.vx += dx/d * impact; other.vy += dy/d * impact;
+      }
+    }
+  }
+}
+
+/* --------------- Game Loop ---------------------- */
+function update(){
+  const t = now();
+  const dt = clamp((t - lastTime) / (1000/60), 0, 2);
+  lastTime = t;
+  if (running){
+    ships.forEach(s=>s.update(dt));
+    checkCollisions();
+    const alive = ships.filter(s=>s.alive);
+    if (alive.length <= 1){
+      winner = alive[0] || null;
+      running = false;
+    }
+  }
+  draw();
+  requestAnimationFrame(update);
+}
+
+/* --------------- Drawing ------------------------ */
+function draw(){
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = 'rgba(255,255,255,0.02)';
+  for (let i=0;i<40;i++){
+    const sx = (i*71)%W, sy = (i*37)%H;
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+  ships.forEach(s=>s.draw(ctx));
+  document.getElementById('p1hp').textContent = player1.hp;
+  document.getElementById('p2hp').textContent = player2.hp;
+  document.getElementById('p1score').textContent = player1.score;
+  document.getElementById('p2score').textContent = player2.score;
+  const status = document.getElementById('status');
+  const center = document.getElementById('centerMsg');
+  if (!running && winner){
+    status.innerHTML = `<span style="color:var(--accent);font-weight:700">Winner: ${winner === player1 ? 'Player 1 (Blue)' : 'Player 2 (Red)'}</span>`;
+    center.innerHTML = `Winner: ${winner === player1 ? 'Player 1 (Blue)' : 'Player 2 (Red)'} • Press R to restart`;
+  } else if (!running && !winner){
+    status.textContent = 'Paused/Ready';
+    center.textContent = 'Press Start';
+  } else {
+    status.textContent = running ? 'Fight!' : 'Ready';
+    center.textContent = running ? 'Fight! Destroy opponent' : 'Press Start';
+  }
+}
+
+/* --------------- Controls & Start --------------- */
+const startScreen = document.getElementById('startScreen');
+let selectedMode = '1p';
+document.getElementById('mode1').addEventListener('click', ()=>{ selectedMode='1p'; highlightMode(); });
+document.getElementById('mode2').addEventListener('click', ()=>{ selectedMode='2p'; highlightMode(); });
+document.getElementById('startNow').addEventListener('click', ()=>{ startMatch(); startScreen.style.display='none'; });
+document.getElementById('closeStart').addEventListener('click', ()=>{ startScreen.style.display='none'; });
+document.getElementById('howto').addEventListener('click', ()=>{ const h=document.getElementById('howtoCard'); h.style.display = h.style.display==='none'?'block':'none'; });
+document.getElementById('btnStart').addEventListener('click', ()=>{ startScreen.style.display='block'; });
+document.getElementById('btnRestart').addEventListener('click', ()=>{ restart(); });
+
+document.getElementById('mode1').click();
+function highlightMode(){
+  document.getElementById('mode1').style.boxShadow = selectedMode==='1p' ? 'inset 0 0 0 2px rgba(255,255,255,0.06)' : '';
+  document.getElementById('mode2').style.boxShadow = selectedMode==='2p' ? 'inset 0 0 0 2px rgba(255,255,255,0.06)' : '';
+}
+
+function startMatch(){
+  singlePlayer = (selectedMode === '1p');
+  player1.x = CONFIG.width*0.25; player1.y = CONFIG.height*0.5;
+  player2.x = CONFIG.width*0.75; player2.y = CONFIG.height*0.5;
+  player1.vx = player1.vy = player2.vx = player2.vy = 0;
+  player1.hp = player2.hp = CONFIG.startingHP;
+  player1.alive = player2.alive = true;
+  player1.bullets = player2.bullets = [];
+  player1.score = player1.score || 0; player2.score = player2.score || 0;
+  player1.isAI = false;
+  player2.isAI = !!singlePlayer;
+  running = true;
+  winner = null;
+  lastTime = now();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+/* --------------- Restart ------------------------ */
+function restart(){
+  player1.x = CONFIG.width*0.25; player1.y = CONFIG.height*0.5;
+  player2.x = CONFIG.width*0.75; player2.y = CONFIG.height*0.5;
+  player1.vx = player1.vy = player2.vx = player2.vy = 0;
+  player1.hp = player2.hp = CONFIG.startingHP;
+  player1.alive = player2.alive = true;
+  player1.bullets = player2.bullets = [];
+  player1.score = 0; player2.score = 0;
+  winner = null;
+  running = false;
+  lastTime = now();
+  startScreen.style.display = 'block';
+}
+
+/* -------------- Keyboard helpers --------------- */
+window.addEventListener('keydown', e=>{
+  if (e.code === 'KeyR') restart();
+  if (e.code === 'KeyP') running = !running;
+  if (!audioCtx && ['Space','Enter','KeyW','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code)) {
+    try { ensureAudio(); audioCtx.resume(); }catch(e){}
+  }
+});
+
+/* --------------- Resize / Mobile ---------------- */
+function fitCanvas(){
+  const maxW = Math.min(window.innerWidth - 24, CONFIG.width);
+  canvas.style.width = maxW + 'px';
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+let isTouch = false;
+function enableTouchControls(){
+  isTouch = true;
+  document.getElementById('leftControls').style.display = 'flex';
+  document.getElementById('rightControls').style.display = 'flex';
+}
+window.addEventListener('touchstart', function f(){ enableTouchControls(); window.removeEventListener('touchstart', f); });
+
+/* --------------- On-screen Controls ------------- */
+const touchState = {
+  p1: {left:false,right:false,thrust:false,fire:false},
+  p2: {left:false,right:false,thrust:false,fire:false}
+};
+
+function setupTouchControl(idPrefix, shipIndex){
+  const joy = document.getElementById('joy'+(shipIndex===1?1:2));
+  let startX=0, startY=0, active=false;
+  const deadZone = 12;
+  function onStart(e){
+    active = true;
+    const p = (e.touches && e.touches[0]) || e;
+    startX = p.clientX; startY = p.clientY;
+    joy.style.transform = 'scale(1.02)';
+    e.preventDefault();
+  }
+  function onMove(e){
+    if (!active) return;
+    const p = (e.touches && e.touches[0]) || e;
+    const dx = p.clientX - startX, dy = p.clientY - startY;
+    touchState[shipIndex===1?'p1':'p2'].left = (dx < -deadZone);
+    touchState[shipIndex===1?'p1':'p2'].right = (dx > deadZone);
+    e.preventDefault();
+  }
+  function onEnd(e){
+    active=false;
+    touchState[shipIndex===1?'p1':'p2'].left=false;
+    touchState[shipIndex===1?'p1':'p2'].right=false;
+    joy.style.transform = '';
+    e.preventDefault();
+  }
+  joy.addEventListener('touchstart', onStart); joy.addEventListener('touchmove', onMove); joy.addEventListener('touchend', onEnd);
+  joy.addEventListener('pointerdown', onStart); joy.addEventListener('pointermove', onMove); joy.addEventListener('pointerup', onEnd);
+  const thrustBtn = document.getElementById('thrust'+(shipIndex===1?1:2));
+  const fireBtn = document.getElementById('fire'+(shipIndex===1?1:2));
+  thrustBtn.addEventListener('touchstart', ()=> { touchState[shipIndex===1?'p1':'p2'].thrust = true; });
+  thrustBtn.addEventListener('touchend', ()=> { touchState[shipIndex===1?'p1':'p2'].thrust = false; });
+  thrustBtn.addEventListener('pointerdown', ()=> { touchState[shipIndex===1?'p1':'p2'].thrust = true; });
+  thrustBtn.addEventListener('pointerup', ()=> { touchState[shipIndex===1?'p1':'p2'].thrust = false; });
+
+  fireBtn.addEventListener('touchstart', ()=> { touchState[shipIndex===1?'p1':'p2'].fire = true; });
+  fireBtn.addEventListener('touchend', ()=> { touchState[shipIndex===1?'p1':'p2'].fire = false; });
+  fireBtn.addEventListener('pointerdown', ()=> { touchState[shipIndex===1?'p1':'p2'].fire = true; });
+  fireBtn.addEventListener('pointerup', ()=> { touchState[shipIndex===1?'p1':'p2'].fire = false; });
+}
+setupTouchControl('joy1', 1);
+setupTouchControl('joy2', 2);
+
+const originalShipUpdate = Ship.prototype.update;
+Ship.prototype.update = function(dt){
+  if (!this.isAI){
+    const side = (this === player1) ? 'p1' : 'p2';
+    if (isTouch){
+      keys[(this===player1? p1Controls.left : p2Controls.left)] = touchState[side].left;
+      keys[(this===player1? p1Controls.right: p2Controls.right)] = touchState[side].right;
+      keys[(this===player1? p1Controls.thrust: p2Controls.thrust)] = touchState[side].thrust;
+      keys[(this===player1? p1Controls.fire : p2Controls.fire )] = touchState[side].fire;
+    }
+  }
+  originalShipUpdate.call(this, dt);
+};
+
+lastTime = now();
+update();
+
+document.body.addEventListener('pointerdown', function userActivate(){
+  if (!audioCtx) try{ ensureAudio(); }catch(e){}
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  document.body.removeEventListener('pointerdown', userActivate);
+});
+</script>
+</body>
+</html>
